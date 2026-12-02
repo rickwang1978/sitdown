@@ -1,0 +1,2758 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高雄市中山工商學生座位表排位系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif;
+    }
+
+    /* 經典標楷體 / 明體風格 */
+    .font-kai {
+      font-family: 'BiauKai', 'DFKai-SB', 'Kaiti TC', '標楷體', 'Noto Serif TC', serif;
+    }
+
+    /* 直書姓名排版 (單人或雙人並排直式) */
+    .vertical-name-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      line-height: 1.18;
+      letter-spacing: 0.05em;
+    }
+
+    /* 拖曳狀態視覺回饋 */
+    .seat-drag-over {
+      background-color: #dbeafe !important;
+      outline: 3px dashed #2563eb;
+      transform: scale(1.03);
+    }
+    .seat-selected {
+      outline: 3px solid #f59e0b;
+      background-color: #fef3c7 !important;
+    }
+
+    /* 列印專用樣式：隱藏所有操作介面，將座位表 + 講台 + 幹部人數表緊湊排版於單張 A4 紙內 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 6mm;
+      }
+      body {
+        background-color: #ffffff !important;
+        margin: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+      }
+      #seating-sheet {
+        border: 2.5px solid #000000 !important;
+        width: 100% !important;
+        box-shadow: none !important;
+      }
+      #grid-container {
+        padding: 6px 8px !important;
+      }
+      #seats-grid {
+        gap: 4px 8px !important;
+      }
+      .seat-top-slot {
+        height: 17px !important;
+        font-size: 10px !important;
+      }
+      .seat-bottom-slot {
+        height: 21px !important;
+        font-size: 13px !important;
+      }
+      #podium-row {
+        margin-top: 6px !important;
+      }
+      #cadre-table-wrapper {
+        margin-top: 6px !important;
+      }
+      .seat-control-badge {
+        display: none !important;
+      }
+      .seat-disabled-state {
+        opacity: 1 !important;
+        background-color: #ffffff !important;
+      }
+      .seat-disabled-state .disabled-overlay-icon {
+        display: none !important;
+      }
+      input.editable-header {
+        border: none !important;
+        background: transparent !important;
+      }
+      .cadre-cell-hover {
+        background-color: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ===================================================================== -->
+  <!-- 頂部功能操作列 (列印時自動隱藏) -->
+  <!-- ===================================================================== -->
+  <header class="no-print bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- 品牌與標題 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-bold flex items-center justify-center text-lg shadow">
+          座
+        </div>
+        <div>
+          <h1 class="font-bold text-sm sm:text-base tracking-wide leading-tight flex items-center gap-2">
+            <span>中山工商智慧排座位系統</span>
+            <span id="auto-save-indicator" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              ● 已自動暫存
+            </span>
+          </h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">拖曳交換 · 鎖定排位 · 幹部與人數統計 · 多版本暫存與匯出</p>
+        </div>
+      </div>
+
+      <!-- 主要操作按鈕群 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- 智慧排位下拉選單 -->
+        <div class="relative inline-block">
+          <button id="arrange-menu-btn" onclick="toggleArrangeMenu()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-500 transition flex items-center gap-1.5 shadow">
+            <span>🎲</span>
+            <span>自動排位</span>
+            <span class="text-[10px]">▼</span>
+          </button>
+          <div id="arrange-dropdown" class="hidden absolute right-0 mt-1.5 w-52 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 text-sm">
+            <button onclick="shuffleSeats()" class="w-full text-left px-4 py-2 hover:bg-emerald-50 flex items-center gap-2">
+              <span>🔀</span> 隨機大風吹 (保留鎖定)
+            </button>
+            <button onclick="sortSeatsById('col-first')" class="w-full text-left px-4 py-2 hover:bg-emerald-50 flex items-center gap-2">
+              <span>⬇️</span> 依學號直排 (由前到後)
+            </button>
+            <button onclick="sortSeatsById('row-first')" class="w-full text-left px-4 py-2 hover:bg-emerald-50 flex items-center gap-2">
+              <span>➡️</span> 依學號橫排 (由前排左至右)
+            </button>
+            <button onclick="sortSeatsById('snake')" class="w-full text-left px-4 py-2 hover:bg-emerald-50 flex items-center gap-2">
+              <span>🐍</span> 依學號 S 型排列
+            </button>
+            <div class="border-t border-slate-100 my-1"></div>
+            <button onclick="clearAllAssignments()" class="w-full text-left px-4 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2">
+              <span>🧹</span> 清空座位 (移至暫存區)
+            </button>
+          </div>
+        </div>
+
+        <!-- 空位設定模式切換 -->
+        <button id="toggle-seat-config-btn" onclick="toggleSeatConfigMode()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-700 hover:bg-slate-600 transition flex items-center gap-1.5 border border-slate-600">
+          <span>🪑</span>
+          <span id="seat-config-label">設定可用座位</span>
+        </button>
+
+        <!-- 名單管理 -->
+        <button onclick="openRosterModal()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-500 transition flex items-center gap-1.5 shadow">
+          <span>📋</span>
+          <span>編輯名單 (<span id="total-student-badge">37</span>)</span>
+        </button>
+
+        <!-- 瀏覽器暫存紀錄匣 -->
+        <button onclick="openSnapshotsModal()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-teal-600 hover:bg-teal-500 transition flex items-center gap-1.5 shadow">
+          <span>🗂️</span>
+          <span>暫存紀錄 (<span id="snapshot-count-badge">0</span>)</span>
+        </button>
+
+        <!-- 匯出 / 還原下拉 -->
+        <div class="relative inline-block">
+          <button onclick="toggleToolsMenu()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-700 hover:bg-slate-600 transition flex items-center gap-1.5 border border-slate-600">
+            <span>⚙️</span>
+            <span>更多</span>
+          </button>
+          <div id="tools-dropdown" class="hidden absolute right-0 mt-1.5 w-52 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 text-sm">
+            <button onclick="toggleVisualMode()" class="w-full text-left px-4 py-2 hover:bg-slate-100 flex items-center gap-2">
+              <span>🎨</span> <span id="visual-mode-text">切換現代操作模式</span>
+            </button>
+            <button onclick="copyTableText()" class="w-full text-left px-4 py-2 hover:bg-slate-100 flex items-center gap-2">
+              <span>📄</span> 複製純文字座位表
+            </button>
+            <button onclick="triggerImportFile()" class="w-full text-left px-4 py-2 hover:bg-emerald-50 text-emerald-700 font-medium flex items-center gap-2">
+              <span>📂</span> 匯入已排好座位表 (.doc/.csv/.json)
+            </button>
+            <button onclick="exportWordDoc()" class="w-full text-left px-4 py-2 hover:bg-blue-50 text-blue-700 font-medium flex items-center gap-2">
+              <span>📝</span> 匯出 Word 檔 (.doc)
+            </button>
+            <button onclick="exportCSV()" class="w-full text-left px-4 py-2 hover:bg-slate-100 flex items-center gap-2">
+              <span>📊</span> 匯出 Excel (.csv)
+            </button>
+            <button onclick="exportJSONBackup()" class="w-full text-left px-4 py-2 hover:bg-slate-100 flex items-center gap-2">
+              <span>💾</span> 匯出完整設定備份 (.json)
+            </button>
+            <div class="border-t border-slate-100 my-1"></div>
+            <button onclick="restoreOriginalPreset()" class="w-full text-left px-4 py-2 hover:bg-amber-50 text-amber-700 flex items-center gap-2">
+              <span>↺</span> 還原預設 37 人與幹部
+            </button>
+          </div>
+        </div>
+
+        <!-- 隱藏的匯入檔案選擇器 -->
+        <input type="file" id="import-file-input" accept=".doc,.html,.htm,.csv,.json" class="hidden" onchange="handleImportFileSelected(event)" />
+
+        <!-- 一鍵列印 -->
+        <button onclick="exportWordDoc()" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-sky-600 hover:bg-sky-500 text-white transition flex items-center gap-1.5 shadow">
+          <span>📝</span>
+          <span>存成 Word</span>
+        </button>
+        <button onclick="handlePrintAction()" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shadow">
+          <span>🖨️</span>
+          <span>列印 / 存 PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 空位設定模式提示橫幅 -->
+    <div id="seat-config-banner" class="hidden bg-amber-100 text-amber-950 border-b border-amber-300 px-4 py-2 text-xs sm:text-sm">
+      <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 font-medium">
+          <span>🛠️</span>
+          <span><strong>空位設定模式：</strong>點擊下方任一座位格子可「啟用」或「停用(留白)」。目前啟用 <strong id="enabled-seat-count-banner">37</strong> 格。</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="autoFitActiveSeats()" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-md font-medium transition">
+            ✨ 依人數由前排自動開啟 (<span id="active-fit-count">37</span>格)
+          </button>
+          <button onclick="setAllSeatsEnabled(true)" class="px-2.5 py-1 bg-white hover:bg-amber-100 border border-amber-400 rounded-md font-medium transition">
+            全部 72 格開啟
+          </button>
+          <button onclick="toggleSeatConfigMode()" class="px-3 py-1 bg-slate-800 text-white rounded-md font-medium hover:bg-slate-700 transition">
+            完成設定
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 主工作區：左側正式座位表畫布 + 右側未排入學生名單 -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 flex flex-col lg:flex-row gap-5 items-start justify-center">
+
+    <!-- 左側：A4 列印範圍 (完全還原高雄市中山工商學生座位表 + 幹部人數表) -->
+    <div id="print-area-wrapper" class="w-full lg:flex-1 flex flex-col items-center">
+      <div id="seating-sheet" class="w-full max-w-[820px] bg-white border-[2.5px] border-black shadow-xl">
+        
+        <!-- 頂部標題列 (8欄比例對齊：前5欄為學校標題，第6欄為「班級：」，第7-8欄為班級名稱，無垂直分隔線) -->
+        <div class="grid grid-cols-8 border-b-[2.5px] border-black font-kai text-black bg-white">
+          <div class="col-span-5 px-2 sm:px-3 py-1.5 flex items-center">
+            <input 
+              id="school-title-input" 
+              type="text" 
+              value="高雄市中山工商學生座位表" 
+              oninput="saveState()"
+              aria-label="學校與座位表標題"
+              class="editable-header w-full font-kai font-bold text-base sm:text-xl tracking-wider text-black bg-transparent focus:outline-none focus:bg-amber-50 rounded px-1"
+            />
+          </div>
+          <div class="col-span-1 px-1 py-1.5 flex items-center justify-center font-bold text-sm sm:text-lg whitespace-nowrap">
+            班級：
+          </div>
+          <div class="col-span-2 px-1.5 py-1.5 flex items-center justify-center">
+            <input 
+              id="class-name-input" 
+              type="text" 
+              value="電機三智" 
+              oninput="saveState()"
+              aria-label="班級名稱"
+              class="editable-header w-full text-center font-kai font-bold text-base sm:text-xl tracking-widest text-black bg-transparent focus:outline-none focus:bg-amber-50 rounded px-1"
+            />
+          </div>
+        </div>
+
+        <!-- 座位表主體網格區 + 講台 + 幹部人數統計表 -->
+        <div id="grid-container" class="bg-white px-2.5 sm:px-5 pt-2.5 sm:pt-3.5 pb-3 sm:pb-4">
+          <!-- 8 欄 × 9 列 座位網格 (由第 9 排由上往下排至第 1 排) -->
+          <div id="seats-grid" class="grid grid-cols-8 gap-x-1.5 sm:gap-x-3 gap-y-2 sm:gap-y-2.5">
+            <!-- JS 動態生成 72 個座位格 -->
+          </div>
+
+          <!-- 底部中央「講 台」方框 (對應第 4、5 欄正下方寬度) -->
+          <div id="podium-row" class="mt-3 sm:mt-4 grid grid-cols-8 gap-x-1.5 sm:gap-x-3">
+            <div class="col-start-4 col-span-2 border-[2.5px] border-black bg-white py-1 sm:py-1.5 text-center font-kai font-bold text-base sm:text-xl tracking-[0.8em] pl-[0.8em] text-black">
+              講台
+            </div>
+          </div>
+
+          <!-- ========================================================= -->
+          <!-- 下半部：班級幹部與人數統計表格 (11 欄結構，完全還原截圖) -->
+          <!-- ========================================================= -->
+          <div id="cadre-table-wrapper" class="mt-3 sm:mt-4 w-full bg-white">
+            <table class="w-full border-collapse border-[2px] border-black font-kai text-black text-center table-fixed">
+              <colgroup>
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 9.3%;">
+                <col style="width: 8.5%;">
+                <col style="width: 8.5%;">
+                <col style="width: 8.5%;">
+                <col style="width: 9.4%;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    輔導<br>股長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    衛生<br>股長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    康樂<br>股長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    學藝<br>股長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    風紀<br>股長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-tight align-middle bg-white">
+                    副<br>班<br>長
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] leading-snug align-middle bg-white">
+                    班<br>長
+                  </th>
+                  <th colspan="3" class="border-[2px] border-black py-0.5 px-1 font-bold text-xs sm:text-[15px] tracking-widest align-middle bg-white">
+                    人數
+                  </th>
+                  <th rowspan="2" class="border-[2px] border-black py-1 px-0.5 font-bold text-xs sm:text-[15px] align-middle bg-white">
+                    導師
+                  </th>
+                </tr>
+                <tr>
+                  <th class="border-[2px] border-black py-0.5 px-0.5 font-bold text-xs sm:text-[14px] align-middle bg-white">
+                    合計
+                  </th>
+                  <th class="border-[2px] border-black py-0.5 px-0.5 font-bold text-xs sm:text-[14px] align-middle bg-white">
+                    男生
+                  </th>
+                  <th class="border-[2px] border-black py-0.5 px-0.5 font-bold text-xs sm:text-[14px] align-middle bg-white">
+                    女生
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="h-24 sm:h-28">
+                  <td onclick="openCadreEditor('counseling', '輔導股長')" title="點擊編輯輔導股長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-counseling" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('hygiene', '衛生股長')" title="點擊編輯衛生股長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-hygiene" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('recreation', '康樂股長')" title="點擊編輯康樂股長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-recreation" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('academic', '學藝股長')" title="點擊編輯學藝股長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-academic" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('discipline', '風紀股長')" title="點擊編輯風紀股長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-discipline" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('viceLeader', '副班長')" title="點擊編輯副班長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-viceLeader" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openCadreEditor('leader', '班長')" title="點擊編輯班長" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="cadre-cell-leader" class="flex justify-center items-start gap-1.5 sm:gap-2.5 pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                  <td onclick="openStatsEditor()" title="點擊編輯人數統計" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="stats-cell-total" class="pt-0.5 text-sm sm:text-base font-bold">37</div>
+                  </td>
+                  <td onclick="openStatsEditor()" title="點擊編輯人數統計" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="stats-cell-male" class="pt-0.5 text-sm sm:text-base font-bold">33</div>
+                  </td>
+                  <td onclick="openStatsEditor()" title="點擊編輯人數統計" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="stats-cell-female" class="pt-0.5 text-sm sm:text-base font-bold">4</div>
+                  </td>
+                  <td onclick="openTeacherEditor()" title="點擊編輯導師姓名" class="cadre-cell-hover border-[2px] border-black p-1 align-top cursor-pointer hover:bg-amber-50/80 transition">
+                    <div id="teacher-cell-name" class="flex justify-center items-start pt-0.5 text-xs sm:text-[15px] font-bold"></div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 操作說明小字 (列印隱藏) -->
+      <div class="no-print w-full max-w-[820px] mt-3 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2 px-1">
+        <div>
+          💡 <strong>操作技巧：</strong>拖曳或依序點擊兩格互換學生；點擊下方<strong>幹部、人數或導師格</strong>可直接勾選名單或修改。
+        </div>
+        <div id="seat-stats-summary" class="font-medium text-slate-700">
+          啟用座位：37 格 ｜ 已排入：36 人
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側：未排入學生暫存區 & 快捷操作面板 (列印時自動隱藏) -->
+    <aside class="no-print w-full lg:w-72 xl:w-80 bg-white rounded-2xl shadow-md border border-slate-200 p-4 flex flex-col gap-3 shrink-0">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h2 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+            <span>🎒</span>
+            <span>未排入學生名單</span>
+          </h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">拖曳至左側空格，或將座位學生拖回此處</p>
+        </div>
+        <span id="unassigned-count-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">
+          1 人
+        </span>
+      </div>
+
+      <!-- 搜尋框 -->
+      <div class="relative">
+        <input 
+          id="unassigned-search" 
+          type="text" 
+          placeholder="搜尋學號或姓名..." 
+          oninput="renderUnassignedPanel()"
+          class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <span class="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
+      </div>
+
+      <!-- 可拖放退回區 -->
+      <div 
+        id="unassigned-dropzone" 
+        ondragover="handleUnassignedDragOver(event)" 
+        ondragleave="handleUnassignedDragLeave(event)" 
+        ondrop="handleUnassignedDrop(event)"
+        class="min-h-[140px] max-h-[380px] overflow-y-auto rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-2 flex flex-col gap-1.5 transition"
+      >
+        <!-- JS 動態生成未排入學生卡片 -->
+      </div>
+
+      <!-- 快速填入按鈕 -->
+      <button onclick="fillUnassignedAutomatically()" class="w-full py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs rounded-xl border border-indigo-200 transition flex items-center justify-center gap-1.5">
+        <span>⚡</span>
+        <span>將未排入學生自動填入空位</span>
+      </button>
+
+      <!-- 狀態圖例說明 -->
+      <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-[11px] text-slate-600 space-y-1.5">
+        <div class="font-bold text-slate-700">圖示與快捷鍵說明：</div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block px-1.5 py-0.5 bg-amber-100 border border-amber-400 rounded text-[10px]">🔒</span>
+          <span>鎖定座位（隨機大風吹時不會移動）</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-3.5 h-3.5 border-2 border-black bg-white"></span>
+          <span>空白粗框格（已啟用但目前無人）</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 編輯學生名單 Modal (支援 Excel 批次貼上) -->
+  <!-- ===================================================================== -->
+  <div id="roster-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <span>📋</span>
+          <span>編輯班級學生名單</span>
+        </h3>
+        <button onclick="closeRosterModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="bg-blue-50 border border-blue-200 text-blue-800 rounded-xl p-3 text-xs leading-relaxed">
+          <strong>支援從 Excel 直接複製貼上！</strong><br>
+          格式為每行一位學生：<code>學號</code> + <code>空白或 Tab</code> + <code>姓名</code>（選填性別：<code>男</code> 或 <code>女</code>，例如：<code>331045 楊昕霈 女</code>）。<br>
+          儲存後會自動保留已排入且學號/姓名相符的學生位置；若有填寫性別亦可自動更新男女生統計。
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="roster-textarea" class="font-bold text-slate-700">學生名單內容：</label>
+            <span id="modal-line-count" class="text-xs text-slate-500">目前共 37 筆</span>
+          </div>
+          <textarea 
+            id="roster-textarea" 
+            rows="12" 
+            oninput="updateModalLineCount()"
+            placeholder="331045 楊昕霈 女&#10;331021 翁昕伶 女&#10;..."
+            class="w-full border border-slate-300 rounded-xl p-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="resetTextareaToPreset()" class="px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition">
+          ↺ 載入預設 37 人名單
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeRosterModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition">
+            取消
+          </button>
+          <button onclick="saveRosterFromModal()" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow transition">
+            儲存並套用名單
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 確認對話框 Modal (取代原生 confirm()) -->
+  <!-- ===================================================================== -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <h3 id="confirm-title" class="font-bold text-base text-slate-900">確認操作</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed">確定要執行此動作嗎？</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition">取消</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow transition">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 幹部編輯彈窗 (支援從班級名單快速勾選 1~2 位或手動輸入) -->
+  <!-- ===================================================================== -->
+  <div id="cadre-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <span>🎖️</span>
+          <span>編輯「<span id="cadre-modal-role-title">班長</span>」人選</span>
+        </h3>
+        <button onclick="closeCadreModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">第 1 位 (左側直書)</label>
+            <input id="cadre-input-1" type="text" oninput="renderCadreStudentPicker()" placeholder="請輸入或下方點選" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">第 2 位 (右側並排，選填)</label>
+            <input id="cadre-input-2" type="text" oninput="renderCadreStudentPicker()" placeholder="單人幹部可留空" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-slate-600">從班級名單快速點選 (最多 2 位)：</span>
+            <button type="button" onclick="clearCadreInputs()" class="text-xs text-rose-600 hover:underline">清空人選</button>
+          </div>
+          <div id="cadre-student-picker" class="grid grid-cols-3 gap-1.5 max-h-52 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
+            <!-- JS 動態生成班級學生快選按鈕 -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeCadreModal()" class="px-4 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition">取消</button>
+        <button onclick="saveCadreFromModal()" class="px-5 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow transition">確定儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 人數統計編輯彈窗 (合計 / 男生 / 女生，支援自動加總) -->
+  <!-- ===================================================================== -->
+  <div id="stats-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">📊 編輯班級人數統計</h3>
+        <button onclick="closeStatsModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">男生人數</label>
+            <input id="stats-input-male" type="number" min="0" oninput="onGenderInputChange()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-center font-bold text-base focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">女生人數</label>
+            <input id="stats-input-female" type="number" min="0" oninput="onGenderInputChange()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-center font-bold text-base focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">合計人數</label>
+            <input id="stats-input-total" type="number" min="0" class="w-full border border-slate-300 bg-slate-50 rounded-lg px-2.5 py-1.5 text-center font-bold text-base text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+          <input id="stats-auto-sum-check" type="checkbox" checked class="rounded text-indigo-600">
+          <span>修改男生或女生人數時，自動計算合計</span>
+        </label>
+        <div class="pt-1 border-t border-slate-100 flex justify-between items-center">
+          <button type="button" onclick="calcStatsFromRoster()" class="text-xs text-indigo-600 hover:underline font-medium">
+            🔄 依名單性別重新統計
+          </button>
+          <div class="flex gap-2">
+            <button onclick="closeStatsModal()" class="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+            <button onclick="saveStatsFromModal()" class="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow">儲存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 導師姓名編輯彈窗 -->
+  <!-- ===================================================================== -->
+  <div id="teacher-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">🧑‍🏫 編輯導師姓名</h3>
+        <button onclick="closeTeacherModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">導師姓名（表格內將自動轉為直書）：</label>
+          <input id="teacher-input-name" type="text" placeholder="例如：王宗麒" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeTeacherModal()" class="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+          <button onclick="saveTeacherFromModal()" class="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow">儲存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 瀏覽器多版本暫存紀錄匣 Modal -->
+  <!-- ===================================================================== -->
+  <div id="snapshots-modal" class="no-print hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <span>🗂️</span>
+          <span>座位表暫存紀錄匣（瀏覽器本機保存）</span>
+        </h3>
+        <button onclick="closeSnapshotsModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl p-3 text-xs leading-relaxed">
+          💡 <strong>說明：</strong>系統每次調整都會<strong>自動保存</strong>最新進度；您也可以在下方輸入名稱，手動存下多個階段版本（例如：「開學初版」、「第一次段考後」），隨時一鍵切換載入。
+        </div>
+
+        <!-- 新增暫存版本表單 -->
+        <div class="flex gap-2">
+          <input 
+            id="snapshot-name-input" 
+            type="text" 
+            placeholder="輸入暫存名稱，例如：電機三智_第一次段考" 
+            class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+          />
+          <button onclick="saveNewSnapshot()" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow shrink-0 transition">
+            + 暫存目前結果
+          </button>
+        </div>
+
+        <!-- 已暫存清單 -->
+        <div>
+          <div class="text-xs font-bold text-slate-600 mb-2">已暫存的座位表版本：</div>
+          <div id="snapshots-list-container" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+            <!-- JS 動態生成暫存項目 -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500">
+        <span>※ 清除瀏覽器快取會一併清除暫存，重要版本建議匯出 Word/JSON</span>
+        <button onclick="closeSnapshotsModal()" class="px-4 py-1.5 font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 浮動 Toast 訊息提示 -->
+  <div id="toast-box" class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+    操作完成
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 高雄市中山工商學生座位表 - 核心資料結構與初始預設值
+     * ============================================================================
+     */
+    const STORAGE_KEY = 'zhongshan_seating_chart_v2';
+    const SNAPSHOTS_KEY = 'zhongshan_seating_snapshots_v1';
+
+    // 圖片與截圖中的 37 位學生名單與對應原始座位座標 (col: 1~8, row: 1~9)
+    const PRESET_DATA = [
+      // 第 1 排 (緊鄰講台，最下方)
+      { col: 1, row: 1, id: '331045', name: '楊昕霈', gender: '女' },
+      { col: 2, row: 1, id: '331021', name: '翁昕伶', gender: '女' },
+      { col: 3, row: 1, id: '331010', name: '周庭卉', gender: '女' },
+      { col: 4, row: 1, id: '331038', name: '賴柏嘉', gender: '男' },
+      { col: 5, row: 1, id: '331042', name: '簡睿蓁', gender: '女' },
+      { col: 6, row: 1, id: '331023', name: '許世賢', gender: '男' },
+      { col: 7, row: 1, id: '331032', name: '黃承楷', gender: '男' },
+      { col: 8, row: 1, id: '331011', name: '林建志', gender: '男' },
+      // 第 2 排
+      { col: 1, row: 2, id: '331044', name: '蘇品樺', gender: '男' },
+      { col: 2, row: 2, id: '331035', name: '溫子皓', gender: '男' },
+      { col: 3, row: 2, id: '331050', name: '廖品捷', gender: '男' },
+      { col: 4, row: 2, id: '331022', name: '莊宏緯', gender: '男' },
+      { col: 5, row: 2, id: '331043', name: '顏振聿', gender: '男' },
+      { col: 6, row: 2, id: '331053', name: '李冠良', gender: '男' },
+      { col: 7, row: 2, id: '331055', name: '謝東昇', gender: '男' },
+      { col: 8, row: 2, id: '331028', name: '陳竑諺', gender: '男' },
+      // 第 3 排
+      { col: 1, row: 3, id: '331033', name: '黃鈞凱', gender: '男' },
+      { col: 2, row: 3, id: '331054', name: '陳柏澄', gender: '男' },
+      { col: 3, row: 3, id: '331017', name: '洪茂華', gender: '男' },
+      { col: 4, row: 3, id: '331031', name: '曾竑毓', gender: '男' },
+      { col: 5, row: 3, id: '331016', name: '邱貫崙', gender: '男' },
+      { col: 6, row: 3, id: '331005', name: '吳冠臻', gender: '男' },
+      { col: 7, row: 3, id: '331009', name: '李岳勳', gender: '男' },
+      { col: 8, row: 3, id: '331004', name: '吳俊諭', gender: '男' },
+      // 第 4 排 (8-4 為空位)
+      { col: 1, row: 4, id: '331039', name: '謝瑋佑', gender: '男' },
+      { col: 2, row: 4, id: '331056', name: '黃琬碩', gender: '男' },
+      { col: 3, row: 4, id: '331048', name: '陳冠沅', gender: '男' },
+      { col: 4, row: 4, id: '331046', name: '官和禪', gender: '男' },
+      { col: 5, row: 4, id: '331013', name: '林家鉌', gender: '男' },
+      { col: 6, row: 4, id: '331047', name: '余柏霖', gender: '男' },
+      { col: 7, row: 4, id: '331041', name: '簡翊安', gender: '男' },
+      // 第 5 排 (1-5 為空位預留，2-5 ~ 6-5 填入 5 位學生)
+      { col: 1, row: 5, id: '', name: '', emptySeat: true },
+      { col: 2, row: 5, id: '331024', name: '郭育銘', gender: '男' },
+      { col: 3, row: 5, id: '331018', name: '洪敏彥', gender: '男' },
+      { col: 4, row: 5, id: '331015', name: '林宸鋒', gender: '男' },
+      { col: 5, row: 5, id: '331003', name: '史宗翰', gender: '男' },
+      { col: 6, row: 5, id: '331014', name: '林宸宇', gender: '男' }
+    ];
+
+    const EXTRA_37TH_STUDENT = { id: '331001', name: '王小明', gender: '男' };
+
+    // 預設幹部資料 (完全還原截圖)
+    const DEFAULT_CADRES = {
+      counseling: ['賴柏嘉'],              // 輔導股長
+      hygiene: ['黃承楷', '簡翊安'],        // 衛生股長
+      recreation: ['陳竑諺'],              // 康樂股長
+      academic: ['翁昕伶', '楊昕霈'],       // 學藝股長
+      discipline: ['官和禪', '吳俊諭'],     // 風紀股長
+      viceLeader: ['溫子皓'],              // 副班長
+      leader: ['周庭卉']                   // 班長
+    };
+
+    // 應用程式全域狀態
+    let appState = {
+      schoolTitle: '高雄市中山工商學生座位表',
+      className: '電機三智',
+      visualMode: 'classic',
+      students: [],
+      seats: {},
+      cadres: JSON.parse(JSON.stringify(DEFAULT_CADRES)),
+      classStats: {
+        total: 37,
+        male: 33,
+        female: 4,
+        autoSum: true
+      },
+      teacherName: '王宗麒'
+    };
+
+    let isSeatConfigMode = false;
+    let selectedSeatKey = null;
+    let draggedSource = null;
+    let confirmCallback = null;
+    let editingCadreKey = null;
+
+    /**
+     * 初始化應用程式
+     */
+    function initApp() {
+      const loaded = loadState();
+      if (!loaded) {
+        buildDefaultState();
+      }
+      syncHeaderInputs();
+      applyVisualModeUI();
+      updateSnapshotCountBadge();
+      renderAll();
+    }
+
+    /**
+     * 建立預設狀態 (37位學生 + 37個啟用座位 + 截圖幹部與人數)
+     */
+    function buildDefaultState() {
+      appState.schoolTitle = '高雄市中山工商學生座位表';
+      appState.className = '電機三智';
+      appState.students = [];
+
+      appState.seats = {};
+      for (let r = 9; r >= 1; r--) {
+        for (let c = 1; c <= 8; c++) {
+          appState.seats[`${c}-${r}`] = {
+            enabled: false,
+            locked: false,
+            studentUid: null
+          };
+        }
+      }
+
+      PRESET_DATA.forEach((item, idx) => {
+        const key = `${item.col}-${item.row}`;
+        if (item.emptySeat) {
+          appState.seats[key] = { enabled: true, locked: false, studentUid: null };
+        } else {
+          const uid = `stu_${idx}_${item.id}`;
+          appState.students.push({
+            uid,
+            id: item.id,
+            name: item.name,
+            gender: item.gender || '男'
+          });
+          appState.seats[key] = {
+            enabled: true,
+            locked: false,
+            studentUid: uid
+          };
+        }
+      });
+
+      appState.students.push({
+        uid: `stu_36_${EXTRA_37TH_STUDENT.id}`,
+        id: EXTRA_37TH_STUDENT.id,
+        name: EXTRA_37TH_STUDENT.name,
+        gender: EXTRA_37TH_STUDENT.gender
+      });
+
+      appState.cadres = JSON.parse(JSON.stringify(DEFAULT_CADRES));
+      appState.classStats = {
+        total: 37,
+        male: 33,
+        female: 4,
+        autoSum: true
+      };
+      appState.teacherName = '王宗麒';
+
+      saveState();
+    }
+
+    /**
+     * 從 localStorage 讀取進度
+     */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.seats && Array.isArray(parsed.students)) {
+          appState = {
+            ...appState,
+            ...parsed,
+            cadres: parsed.cadres || JSON.parse(JSON.stringify(DEFAULT_CADRES)),
+            classStats: parsed.classStats || { total: 37, male: 33, female: 4, autoSum: true },
+            teacherName: parsed.teacherName || '王宗麒'
+          };
+          return true;
+        }
+      } catch (e) {
+        console.error('讀取儲存資料失敗:', e);
+      }
+      return false;
+    }
+
+    /**
+     * 儲存進度至 localStorage
+     */
+    function saveState() {
+      try {
+        const titleEl = document.getElementById('school-title-input');
+        const classEl = document.getElementById('class-name-input');
+        if (titleEl) appState.schoolTitle = titleEl.value.trim() || '高雄市中山工商學生座位表';
+        if (classEl) appState.className = classEl.value.trim() || '電機三智';
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        flashAutoSaveIndicator();
+      } catch (e) {
+        console.error('儲存資料失敗:', e);
+      }
+    }
+
+    function flashAutoSaveIndicator() {
+      const badge = document.getElementById('auto-save-indicator');
+      if (!badge) return;
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      badge.textContent = `● 已自動暫存 (${timeStr})`;
+    }
+
+    /**
+     * ============================================================================
+     * 多版本暫存紀錄匣 (儲存、載入、刪除本機快照)
+     * ============================================================================
+     */
+    function getSnapshots() {
+      try {
+        const raw = localStorage.getItem(SNAPSHOTS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setSnapshots(list) {
+      try {
+        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(list));
+        updateSnapshotCountBadge();
+      } catch (e) {
+        showToast('⚠️ 瀏覽器儲存空間不足，請先刪除舊暫存');
+      }
+    }
+
+    function updateSnapshotCountBadge() {
+      const badge = document.getElementById('snapshot-count-badge');
+      if (badge) {
+        badge.textContent = getSnapshots().length;
+      }
+    }
+
+    function openSnapshotsModal() {
+      closeAllDropdowns();
+      saveState();
+      const now = new Date();
+      const dateTag = `${now.getMonth() + 1}/${now.getDate()}`;
+      document.getElementById('snapshot-name-input').value = `${appState.className || '班級'}_${dateTag}座位表`;
+      renderSnapshotsList();
+      document.getElementById('snapshots-modal').classList.remove('hidden');
+    }
+
+    function closeSnapshotsModal() {
+      document.getElementById('snapshots-modal').classList.add('hidden');
+    }
+
+    function saveNewSnapshot() {
+      saveState();
+      const inputEl = document.getElementById('snapshot-name-input');
+      const title = (inputEl.value || '').trim() || `${appState.className || '班級'}_未命名暫存`;
+      const now = new Date();
+      const savedAt = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      let assignedCount = 0;
+      Object.values(appState.seats).forEach(s => {
+        if (s.enabled && s.studentUid) assignedCount++;
+      });
+
+      const list = getSnapshots();
+      list.unshift({
+        id: `snap_${Date.now()}`,
+        title,
+        className: appState.className,
+        assignedCount,
+        totalStudents: appState.students.length,
+        savedAt,
+        data: JSON.parse(JSON.stringify(appState))
+      });
+
+      setSnapshots(list);
+      renderSnapshotsList();
+      showToast(`🗂️ 已將「${title}」存入暫存紀錄！`);
+    }
+
+    function renderSnapshotsList() {
+      const container = document.getElementById('snapshots-list-container');
+      const list = getSnapshots();
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center text-xs text-slate-400 py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            目前尚未建立手動暫存版本，點擊上方「+ 暫存目前結果」即可保存！
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = '';
+      list.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-3 bg-slate-50 hover:bg-teal-50/50 border border-slate-200 rounded-xl transition';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(item.title)}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">
+              班級：${escapeHtml(item.className || '')} ｜ 已排入 ${item.assignedCount}/${item.totalStudents} 人 ｜ ${escapeHtml(item.savedAt)}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="loadSnapshotById('${item.id}')" class="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition">
+              載入
+            </button>
+            <button type="button" onclick="deleteSnapshotById('${item.id}')" class="px-2 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs rounded-lg transition" title="刪除此暫存">
+              刪除
+            </button>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function loadSnapshotById(snapId) {
+      const list = getSnapshots();
+      const target = list.find(item => item.id === snapId);
+      if (!target || !target.data) return;
+
+      appState = JSON.parse(JSON.stringify(target.data));
+      selectedSeatKey = null;
+      saveState();
+      syncHeaderInputs();
+      applyVisualModeUI();
+      renderAll();
+      closeSnapshotsModal();
+      showToast(`✅ 已載入暫存版本「${target.title}」！`);
+    }
+
+    function deleteSnapshotById(snapId) {
+      const list = getSnapshots().filter(item => item.id !== snapId);
+      setSnapshots(list);
+      renderSnapshotsList();
+      showToast('🗑️ 已刪除該筆暫存紀錄');
+    }
+
+    function syncHeaderInputs() {
+      document.getElementById('school-title-input').value = appState.schoolTitle;
+      document.getElementById('class-name-input').value = appState.className;
+    }
+
+    /**
+     * ============================================================================
+     * 畫面渲染邏輯 (座位網格 + 下方幹部人數表 + 未排入學生列表 + 統計數字)
+     * ============================================================================
+     */
+    function renderAll() {
+      renderSeatsGrid();
+      renderCadreAndStatsTable();
+      renderUnassignedPanel();
+      updateStats();
+    }
+
+    function buildVerticalNameHtml(name) {
+      const clean = String(name || '').trim();
+      if (!clean) return '';
+      const chars = Array.from(clean);
+      return `<div class="vertical-name-col">${chars.map(ch => `<span>${escapeHtml(ch)}</span>`).join('')}</div>`;
+    }
+
+    function renderCadreAndStatsTable() {
+      const roles = ['counseling', 'hygiene', 'recreation', 'academic', 'discipline', 'viceLeader', 'leader'];
+      roles.forEach(roleKey => {
+        const container = document.getElementById(`cadre-cell-${roleKey}`);
+        if (!container) return;
+        const names = (appState.cadres && Array.isArray(appState.cadres[roleKey]))
+          ? appState.cadres[roleKey].filter(n => n && n.trim())
+          : [];
+
+        if (names.length === 0) {
+          container.innerHTML = `<span class="no-print text-[11px] text-slate-300 font-sans pt-2">點擊設定</span>`;
+        } else {
+          container.innerHTML = names.slice(0, 2).map(n => buildVerticalNameHtml(n)).join('');
+        }
+      });
+
+      document.getElementById('stats-cell-total').textContent = appState.classStats.total;
+      document.getElementById('stats-cell-male').textContent = appState.classStats.male;
+      document.getElementById('stats-cell-female').textContent = appState.classStats.female;
+
+      const teacherContainer = document.getElementById('teacher-cell-name');
+      if (appState.teacherName && appState.teacherName.trim()) {
+        teacherContainer.innerHTML = buildVerticalNameHtml(appState.teacherName);
+      } else {
+        teacherContainer.innerHTML = `<span class="no-print text-[11px] text-slate-300 font-sans pt-2">點擊設定</span>`;
+      }
+    }
+
+    function renderSeatsGrid() {
+      const gridEl = document.getElementById('seats-grid');
+      gridEl.innerHTML = '';
+
+      const studentMap = new Map(appState.students.map(s => [s.uid, s]));
+      const isClassic = appState.visualMode === 'classic';
+
+      for (let row = 9; row >= 1; row--) {
+        for (let col = 1; col <= 8; col++) {
+          const key = `${col}-${row}`;
+          const seat = appState.seats[key] || { enabled: false, locked: false, studentUid: null };
+          const student = seat.studentUid ? studentMap.get(seat.studentUid) : null;
+          const isSelected = selectedSeatKey === key;
+
+          const cellWrapper = document.createElement('div');
+          cellWrapper.className = 'flex flex-col items-center group relative';
+
+          // 1. 座位上方編號 (例如 1-9, 8-1)
+          const labelEl = document.createElement('div');
+          labelEl.className = `text-[11px] sm:text-xs font-kai font-bold leading-tight mb-0.5 select-none ${
+            seat.enabled ? 'text-black' : 'text-slate-400 print:text-black'
+          }`;
+          labelEl.textContent = key;
+          cellWrapper.appendChild(labelEl);
+
+          // 2. 座位主方框 (上下兩格結構)
+          const boxEl = document.createElement('div');
+          boxEl.dataset.seatKey = key;
+
+          let boxClasses = 'w-full transition-all relative flex flex-col overflow-hidden ';
+          if (isClassic) {
+            boxClasses += 'border-[2.5px] border-black bg-white ';
+          } else {
+            boxClasses += 'border-2 border-slate-700 rounded-md shadow-xs bg-white ';
+          }
+
+          if (!seat.enabled) {
+            boxClasses += 'seat-disabled-state ';
+            if (isSeatConfigMode) {
+              boxClasses += 'bg-slate-200/80 border-dashed border-slate-400 cursor-pointer hover:bg-amber-100 ';
+            } else if (!isClassic) {
+              boxClasses += 'bg-slate-100/70 opacity-60 ';
+            }
+          } else {
+            if (isSeatConfigMode) {
+              boxClasses += 'cursor-pointer ring-2 ring-emerald-400/60 hover:bg-rose-50 ';
+            } else {
+              boxClasses += student ? 'cursor-grab active:cursor-grabbing hover:bg-blue-50/40 ' : 'hover:bg-slate-50 ';
+            }
+          }
+
+          if (isSelected) {
+            boxClasses += 'seat-selected ';
+          }
+
+          boxEl.className = boxClasses;
+
+          if (!isSeatConfigMode && seat.enabled) {
+            if (student) {
+              boxEl.draggable = true;
+              boxEl.addEventListener('dragstart', (e) => handleSeatDragStart(e, key, student.uid));
+              boxEl.addEventListener('dragend', handleDragEnd);
+            }
+            boxEl.addEventListener('dragover', (e) => handleSeatDragOver(e, boxEl));
+            boxEl.addEventListener('dragleave', () => handleSeatDragLeave(boxEl));
+            boxEl.addEventListener('drop', (e) => handleSeatDrop(e, key, boxEl));
+          }
+
+          boxEl.addEventListener('click', (e) => {
+            if (e.target.closest('.seat-control-badge')) return;
+            handleSeatClick(key);
+          });
+
+          boxEl.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (seat.enabled && student) {
+              toggleSeatLock(key);
+            }
+          });
+
+          if (!isSeatConfigMode && seat.enabled) {
+            const badgeBtn = document.createElement('button');
+            badgeBtn.type = 'button';
+            badgeBtn.className = `seat-control-badge no-print absolute top-0.5 right-0.5 text-[10px] leading-none p-0.5 rounded transition z-10 ${
+              seat.locked 
+                ? 'opacity-100 bg-amber-100 text-amber-800 border border-amber-400 shadow-2xs' 
+                : 'opacity-0 group-hover:opacity-90 bg-slate-100/90 text-slate-600 hover:bg-amber-100'
+            }`;
+            badgeBtn.title = seat.locked ? '已鎖定 (洗牌不移動，點擊解鎖)' : '點擊鎖定此座位';
+            badgeBtn.textContent = seat.locked ? '🔒' : '🔓';
+            badgeBtn.onclick = (e) => {
+              e.stopPropagation();
+              toggleSeatLock(key);
+            };
+            boxEl.appendChild(badgeBtn);
+          }
+
+          if (!seat.enabled && isSeatConfigMode) {
+            const disabledTag = document.createElement('div');
+            disabledTag.className = 'disabled-overlay-icon no-print absolute inset-0 flex items-center justify-center text-[10px] font-bold text-slate-500 pointer-events-none';
+            disabledTag.textContent = '停用(空)';
+            boxEl.appendChild(disabledTag);
+          }
+
+          // 上格：學號區
+          const topSlot = document.createElement('div');
+          topSlot.className = `seat-top-slot h-5 sm:h-6 flex items-center justify-center px-0.5 text-[11px] sm:text-xs font-kai font-semibold tracking-tight text-black ${
+            isClassic ? 'border-b-[2px] border-black' : 'border-b border-slate-400 bg-slate-50/60'
+          }`;
+          topSlot.textContent = (seat.enabled && student) ? student.id : '\u00A0';
+
+          // 下格：姓名區
+          const bottomSlot = document.createElement('div');
+          bottomSlot.className = `seat-bottom-slot h-6 sm:h-7 flex items-center justify-center px-0.5 text-xs sm:text-[15px] font-kai font-bold tracking-wide text-black whitespace-nowrap overflow-hidden ${
+            (seat.enabled && seat.locked && !isClassic) ? 'bg-amber-50/70' : ''
+          }`;
+          bottomSlot.textContent = (seat.enabled && student) ? student.name : '\u00A0';
+
+          boxEl.appendChild(topSlot);
+          boxEl.appendChild(bottomSlot);
+          cellWrapper.appendChild(boxEl);
+          gridEl.appendChild(cellWrapper);
+        }
+      }
+    }
+
+    function renderUnassignedPanel() {
+      const container = document.getElementById('unassigned-dropzone');
+      const keyword = (document.getElementById('unassigned-search').value || '').trim().toLowerCase();
+
+      const assignedUids = new Set();
+      Object.values(appState.seats).forEach(s => {
+        if (s.enabled && s.studentUid) assignedUids.add(s.studentUid);
+      });
+
+      const unassigned = appState.students.filter(s => !assignedUids.has(s.uid));
+      document.getElementById('unassigned-count-badge').textContent = `${unassigned.length} 人`;
+
+      const filtered = unassigned.filter(s =>
+        s.id.toLowerCase().includes(keyword) || s.name.toLowerCase().includes(keyword)
+      );
+
+      container.innerHTML = '';
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center text-xs text-slate-400 py-8 select-none">
+            ${unassigned.length === 0 ? '🎉 所有學生皆已排入座位！' : '找不到符合條件的學生'}
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach(stu => {
+        const card = document.createElement('div');
+        card.draggable = true;
+        card.className = 'bg-white border border-slate-200 hover:border-indigo-400 rounded-lg px-3 py-2 flex items-center justify-between shadow-2xs cursor-grab active:cursor-grabbing transition group';
+        card.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(stu.id || '無學號')}</span>
+            <span class="font-kai font-bold text-sm text-slate-900">${escapeHtml(stu.name)}</span>
+          </div>
+          <button type="button" onclick="assignSingleStudentToFirstEmpty('${stu.uid}')" title="自動放入最前排空位" class="text-[11px] text-indigo-600 hover:bg-indigo-50 px-2 py-0.5 rounded font-medium">
+            +入座
+          </button>
+        `;
+        card.addEventListener('dragstart', (e) => {
+          draggedSource = { type: 'unassigned', studentUid: stu.uid };
+          e.dataTransfer.effectAllowed = 'move';
+          card.classList.add('opacity-50');
+        });
+        card.addEventListener('dragend', () => {
+          card.classList.remove('opacity-50');
+          draggedSource = null;
+        });
+        container.appendChild(card);
+      });
+    }
+
+    function updateStats() {
+      const totalStudents = appState.students.length;
+      let enabledCount = 0;
+      let assignedCount = 0;
+
+      Object.values(appState.seats).forEach(s => {
+        if (s.enabled) {
+          enabledCount++;
+          if (s.studentUid) assignedCount++;
+        }
+      });
+
+      document.getElementById('total-student-badge').textContent = totalStudents;
+      document.getElementById('enabled-seat-count-banner').textContent = enabledCount;
+      document.getElementById('active-fit-count').textContent = totalStudents;
+      document.getElementById('seat-stats-summary').textContent =
+        `啟用座位：${enabledCount} 格 ｜ 已排入：${assignedCount} / ${totalStudents} 人`;
+    }
+
+    /**
+     * ============================================================================
+     * 拖曳與點擊交換互動邏輯
+     * ============================================================================
+     */
+    function handleSeatDragStart(e, key, studentUid) {
+      draggedSource = { type: 'seat', key, studentUid };
+      e.dataTransfer.effectAllowed = 'move';
+      e.currentTarget.classList.add('opacity-50');
+    }
+
+    function handleDragEnd(e) {
+      e.currentTarget.classList.remove('opacity-50');
+      document.querySelectorAll('.seat-drag-over').forEach(el => el.classList.remove('seat-drag-over'));
+      draggedSource = null;
+    }
+
+    function handleSeatDragOver(e, boxEl) {
+      if (!draggedSource) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      boxEl.classList.add('seat-drag-over');
+    }
+
+    function handleSeatDragLeave(boxEl) {
+      boxEl.classList.remove('seat-drag-over');
+    }
+
+    function handleSeatDrop(e, targetKey, boxEl) {
+      e.preventDefault();
+      boxEl.classList.remove('seat-drag-over');
+      if (!draggedSource) return;
+
+      const targetSeat = appState.seats[targetKey];
+      if (!targetSeat || !targetSeat.enabled) return;
+
+      if (draggedSource.type === 'seat') {
+        const sourceKey = draggedSource.key;
+        if (sourceKey === targetKey) return;
+        const sourceSeat = appState.seats[sourceKey];
+
+        const tempUid = targetSeat.studentUid;
+        targetSeat.studentUid = sourceSeat.studentUid;
+        sourceSeat.studentUid = tempUid;
+        showToast(`已交換座位 ${sourceKey} ↔ ${targetKey}`);
+      } else if (draggedSource.type === 'unassigned') {
+        targetSeat.studentUid = draggedSource.studentUid;
+        showToast(`已將學生排入座位 ${targetKey}`);
+      }
+
+      selectedSeatKey = null;
+      saveState();
+      renderAll();
+    }
+
+    function handleUnassignedDragOver(e) {
+      if (draggedSource && draggedSource.type === 'seat') {
+        e.preventDefault();
+        document.getElementById('unassigned-dropzone').classList.add('border-indigo-500', 'bg-indigo-50');
+      }
+    }
+
+    function handleUnassignedDragLeave() {
+      document.getElementById('unassigned-dropzone').classList.remove('border-indigo-500', 'bg-indigo-50');
+    }
+
+    function handleUnassignedDrop(e) {
+      e.preventDefault();
+      handleUnassignedDragLeave();
+      if (draggedSource && draggedSource.type === 'seat') {
+        const seat = appState.seats[draggedSource.key];
+        if (seat) {
+          seat.studentUid = null;
+          seat.locked = false;
+          saveState();
+          renderAll();
+          showToast(`已將座位 ${draggedSource.key} 的學生移回暫存名單`);
+        }
+      }
+    }
+
+    function handleSeatClick(key) {
+      const seat = appState.seats[key];
+      if (!seat) return;
+
+      if (isSeatConfigMode) {
+        seat.enabled = !seat.enabled;
+        if (!seat.enabled) {
+          seat.studentUid = null;
+          seat.locked = false;
+        }
+        saveState();
+        renderAll();
+        return;
+      }
+
+      if (!seat.enabled) {
+        showToast('此座位目前為「停用」狀態，請先點上方「設定可用座位」開啟');
+        return;
+      }
+
+      if (!selectedSeatKey) {
+        if (!seat.studentUid) {
+          showToast('請先點選一位有人的座位，再點選目標空位進行移動');
+          return;
+        }
+        selectedSeatKey = key;
+        renderSeatsGrid();
+        showToast(`已選取座位 ${key}，請點擊另一個座位進行交換或移動`);
+      } else if (selectedSeatKey === key) {
+        selectedSeatKey = null;
+        renderSeatsGrid();
+      } else {
+        const sourceSeat = appState.seats[selectedSeatKey];
+        const tempUid = seat.studentUid;
+        seat.studentUid = sourceSeat.studentUid;
+        sourceSeat.studentUid = tempUid;
+        const oldKey = selectedSeatKey;
+        selectedSeatKey = null;
+        saveState();
+        renderAll();
+        showToast(`已完成座位交換：${oldKey} ↔ ${key}`);
+      }
+    }
+
+    function toggleSeatLock(key) {
+      const seat = appState.seats[key];
+      if (!seat || !seat.enabled || !seat.studentUid) return;
+      seat.locked = !seat.locked;
+      saveState();
+      renderSeatsGrid();
+      showToast(seat.locked ? `🔒 已鎖定座位 ${key}` : `🔓 已解除鎖定座位 ${key}`);
+    }
+
+    /**
+     * ============================================================================
+     * 自動排位演算法 (洗牌、學號排序、填入空位)
+     * ============================================================================
+     */
+    function getOrderedSeatKeys(orderType = 'row-first') {
+      const keys = [];
+      if (orderType === 'col-first') {
+        for (let c = 1; c <= 8; c++) {
+          for (let r = 1; r <= 9; r++) {
+            keys.push(`${c}-${r}`);
+          }
+        }
+      } else if (orderType === 'snake') {
+        for (let r = 1; r <= 9; r++) {
+          if (r % 2 === 1) {
+            for (let c = 1; c <= 8; c++) keys.push(`${c}-${r}`);
+          } else {
+            for (let c = 8; c >= 1; c--) keys.push(`${c}-${r}`);
+          }
+        }
+      } else {
+        for (let r = 1; r <= 9; r++) {
+          for (let c = 1; c <= 8; c++) {
+            keys.push(`${c}-${r}`);
+          }
+        }
+      }
+      return keys;
+    }
+
+    function shuffleSeats() {
+      closeAllDropdowns();
+      const orderedKeys = getOrderedSeatKeys('row-first');
+
+      const lockedUids = new Set();
+      const availableSeatKeys = [];
+
+      orderedKeys.forEach(k => {
+        const s = appState.seats[k];
+        if (s && s.enabled) {
+          if (s.locked && s.studentUid) {
+            lockedUids.add(s.studentUid);
+          } else {
+            availableSeatKeys.push(k);
+          }
+        }
+      });
+
+      const movableStudents = appState.students.filter(stu => !lockedUids.has(stu.uid));
+      for (let i = movableStudents.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [movableStudents[i], movableStudents[j]] = [movableStudents[j], movableStudents[i]];
+      }
+
+      availableSeatKeys.forEach((k, idx) => {
+        appState.seats[k].studentUid = movableStudents[idx] ? movableStudents[idx].uid : null;
+      });
+
+      selectedSeatKey = null;
+      saveState();
+      renderAll();
+      showToast('🔀 已完成隨機大風吹排位！（已鎖定座位保持不動）');
+    }
+
+    function sortSeatsById(orderType) {
+      closeAllDropdowns();
+      const orderedKeys = getOrderedSeatKeys(orderType);
+
+      const lockedUids = new Set();
+      const availableSeatKeys = [];
+
+      orderedKeys.forEach(k => {
+        const s = appState.seats[k];
+        if (s && s.enabled) {
+          if (s.locked && s.studentUid) {
+            lockedUids.add(s.studentUid);
+          } else {
+            availableSeatKeys.push(k);
+          }
+        }
+      });
+
+      const movableStudents = appState.students
+        .filter(stu => !lockedUids.has(stu.uid))
+        .sort((a, b) => a.id.localeCompare(b.id, 'zh-Hant', { numeric: true }));
+
+      availableSeatKeys.forEach((k, idx) => {
+        appState.seats[k].studentUid = movableStudents[idx] ? movableStudents[idx].uid : null;
+      });
+
+      selectedSeatKey = null;
+      saveState();
+      renderAll();
+      const modeNames = { 'col-first': '直排', 'row-first': '橫排', 'snake': 'S型' };
+      showToast(`✅ 已依學號順序完成「${modeNames[orderType]}」排位！`);
+    }
+
+    function assignSingleStudentToFirstEmpty(studentUid) {
+      const orderedKeys = getOrderedSeatKeys('row-first');
+      const emptyKey = orderedKeys.find(k => appState.seats[k].enabled && !appState.seats[k].studentUid);
+      if (!emptyKey) {
+        showToast('⚠️ 目前沒有可用的空座位，請先開啟更多座位！');
+        return;
+      }
+      appState.seats[emptyKey].studentUid = studentUid;
+      saveState();
+      renderAll();
+      showToast(`已排入座位 ${emptyKey}`);
+    }
+
+    function fillUnassignedAutomatically() {
+      const assignedUids = new Set();
+      Object.values(appState.seats).forEach(s => {
+        if (s.enabled && s.studentUid) assignedUids.add(s.studentUid);
+      });
+      const unassigned = appState.students.filter(s => !assignedUids.has(s.uid));
+      if (unassigned.length === 0) {
+        showToast('所有學生皆已入座！');
+        return;
+      }
+
+      const orderedKeys = getOrderedSeatKeys('row-first');
+      const emptyKeys = orderedKeys.filter(k => appState.seats[k].enabled && !appState.seats[k].studentUid);
+
+      if (emptyKeys.length === 0) {
+        showToast('⚠️ 目前沒有空座位可填入，請先開啟更多可用座位！');
+        return;
+      }
+
+      let filled = 0;
+      emptyKeys.forEach((k, idx) => {
+        if (unassigned[idx]) {
+          appState.seats[k].studentUid = unassigned[idx].uid;
+          filled++;
+        }
+      });
+
+      saveState();
+      renderAll();
+      showToast(`⚡ 已自動將 ${filled} 位學生填入空位！`);
+    }
+
+    function clearAllAssignments() {
+      closeAllDropdowns();
+      openConfirmModal(
+        '清空所有座位',
+        '確定要清空目前所有已排入的學生（包含解除鎖定）並移回右側暫存名單嗎？',
+        () => {
+          Object.values(appState.seats).forEach(s => {
+            s.studentUid = null;
+            s.locked = false;
+          });
+          selectedSeatKey = null;
+          saveState();
+          renderAll();
+          showToast('🧹 已清空所有座位');
+        }
+      );
+    }
+
+    function restoreOriginalPreset() {
+      closeAllDropdowns();
+      openConfirmModal(
+        '還原預設 37 人與幹部資料',
+        '確定要將座位、名單、幹部與人數統計還原為預設配置嗎？目前的變動將會被覆蓋。',
+        () => {
+          selectedSeatKey = null;
+          buildDefaultState();
+          syncHeaderInputs();
+          renderAll();
+          showToast('↺ 已還原為預設座位表與幹部配置！');
+        }
+      );
+    }
+
+    /**
+     * ============================================================================
+     * 可用座位設定模式 & 視覺模式切換
+     * ============================================================================
+     */
+    function toggleSeatConfigMode() {
+      isSeatConfigMode = !isSeatConfigMode;
+      selectedSeatKey = null;
+      const banner = document.getElementById('seat-config-banner');
+      const btn = document.getElementById('toggle-seat-config-btn');
+      const label = document.getElementById('seat-config-label');
+
+      if (isSeatConfigMode) {
+        banner.classList.remove('hidden');
+        btn.classList.remove('bg-slate-700');
+        btn.classList.add('bg-amber-500', 'text-slate-950', 'border-amber-400');
+        label.textContent = '完成座位設定';
+      } else {
+        banner.classList.add('hidden');
+        btn.classList.add('bg-slate-700');
+        btn.classList.remove('bg-amber-500', 'text-slate-950', 'border-amber-400');
+        label.textContent = '設定可用座位';
+      }
+      renderSeatsGrid();
+    }
+
+    function autoFitActiveSeats() {
+      const targetCount = appState.students.length;
+      const orderedKeys = getOrderedSeatKeys('row-first');
+
+      orderedKeys.forEach((k, idx) => {
+        const shouldEnable = idx < targetCount;
+        appState.seats[k].enabled = shouldEnable;
+        if (!shouldEnable) {
+          appState.seats[k].studentUid = null;
+          appState.seats[k].locked = false;
+        }
+      });
+      saveState();
+      renderAll();
+      showToast(`✨ 已依班級人數由前排自動開啟 ${targetCount} 個座位！`);
+    }
+
+    function setAllSeatsEnabled(enabled) {
+      Object.values(appState.seats).forEach(s => {
+        s.enabled = enabled;
+        if (!enabled) {
+          s.studentUid = null;
+          s.locked = false;
+        }
+      });
+      saveState();
+      renderAll();
+      showToast(enabled ? '已開啟全部 72 個座位' : '已停用全部座位');
+    }
+
+    function toggleVisualMode() {
+      closeAllDropdowns();
+      appState.visualMode = appState.visualMode === 'classic' ? 'modern' : 'classic';
+      applyVisualModeUI();
+      saveState();
+      renderSeatsGrid();
+    }
+
+    function applyVisualModeUI() {
+      const textEl = document.getElementById('visual-mode-text');
+      if (appState.visualMode === 'classic') {
+        textEl.textContent = '切換現代操作模式';
+      } else {
+        textEl.textContent = '切換標準黑框列印版';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 名單管理彈窗 (支援 Excel 批次貼上與編輯)
+     * ============================================================================
+     */
+    function openRosterModal() {
+      const textarea = document.getElementById('roster-textarea');
+      textarea.value = appState.students
+        .map(s => `${s.id} ${s.name}${s.gender ? ' ' + s.gender : ''}`.trim())
+        .join('\n');
+      updateModalLineCount();
+      document.getElementById('roster-modal').classList.remove('hidden');
+    }
+
+    function closeRosterModal() {
+      document.getElementById('roster-modal').classList.add('hidden');
+    }
+
+    function updateModalLineCount() {
+      const lines = document.getElementById('roster-textarea').value
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
+      document.getElementById('modal-line-count').textContent = `目前共 ${lines.length} 筆`;
+    }
+
+    function resetTextareaToPreset() {
+      const textarea = document.getElementById('roster-textarea');
+      const presetLines = PRESET_DATA
+        .filter(s => !s.emptySeat)
+        .map(s => `${s.id} ${s.name} ${s.gender}`);
+      presetLines.push(`${EXTRA_37TH_STUDENT.id} ${EXTRA_37TH_STUDENT.name} ${EXTRA_37TH_STUDENT.gender}`);
+      textarea.value = presetLines.join('\n');
+      updateModalLineCount();
+      showToast('已載入預設 37 人名單，請點擊「儲存並套用名單」生效');
+    }
+
+    function saveRosterFromModal() {
+      const rawText = document.getElementById('roster-textarea').value;
+      const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+
+      if (lines.length === 0) {
+        showToast('⚠️ 名單不可為空，請至少輸入一位學生！');
+        return;
+      }
+
+      const oldStudentsByKey = new Map();
+      appState.students.forEach(s => {
+        oldStudentsByKey.set(`${s.id}_${s.name}`, s.uid);
+        oldStudentsByKey.set(s.name, s.uid);
+      });
+
+      const newStudents = [];
+      const validUids = new Set();
+      let hasGenderInfo = false;
+      let maleCount = 0;
+      let femaleCount = 0;
+
+      lines.forEach((line, idx) => {
+        const parts = line.split(/[\s\t,，]+/).filter(Boolean);
+        let stuId = '';
+        let stuName = '';
+        let stuGender = '';
+
+        const lastPart = parts[parts.length - 1];
+        if (parts.length >= 2 && /^(男|女|M|F)$/i.test(lastPart)) {
+          stuGender = (lastPart === '女' || /^F$/i.test(lastPart)) ? '女' : '男';
+          parts.pop();
+          hasGenderInfo = true;
+          if (stuGender === '女') femaleCount++;
+          else maleCount++;
+        }
+
+        if (parts.length >= 2) {
+          stuId = parts[0];
+          stuName = parts.slice(1).join('');
+        } else {
+          stuId = '';
+          stuName = parts[0] || '';
+        }
+
+        const reusedUid = oldStudentsByKey.get(`${stuId}_${stuName}`) || oldStudentsByKey.get(stuName);
+        const uid = reusedUid && !validUids.has(reusedUid)
+          ? reusedUid
+          : `stu_${Date.now()}_${idx}`;
+
+        validUids.add(uid);
+        newStudents.push({ uid, id: stuId, name: stuName, gender: stuGender });
+      });
+
+      appState.students = newStudents;
+
+      if (hasGenderInfo) {
+        appState.classStats.male = maleCount;
+        appState.classStats.female = femaleCount;
+        appState.classStats.total = maleCount + femaleCount;
+      }
+
+      Object.values(appState.seats).forEach(seat => {
+        if (seat.studentUid && !validUids.has(seat.studentUid)) {
+          seat.studentUid = null;
+          seat.locked = false;
+        }
+      });
+
+      saveState();
+      renderAll();
+      closeRosterModal();
+      showToast(`✅ 已更新名單，共 ${newStudents.length} 位學生！`);
+    }
+
+    /**
+     * ============================================================================
+     * 班級幹部、人數統計與導師編輯彈窗
+     * ============================================================================
+     */
+    function openCadreEditor(roleKey, roleLabel) {
+      editingCadreKey = roleKey;
+      document.getElementById('cadre-modal-role-title').textContent = roleLabel;
+      const currentNames = appState.cadres[roleKey] || [];
+      document.getElementById('cadre-input-1').value = currentNames[0] || '';
+      document.getElementById('cadre-input-2').value = currentNames[1] || '';
+
+      renderCadreStudentPicker();
+      document.getElementById('cadre-modal').classList.remove('hidden');
+    }
+
+    function closeCadreModal() {
+      document.getElementById('cadre-modal').classList.add('hidden');
+      editingCadreKey = null;
+    }
+
+    function renderCadreStudentPicker() {
+      const pickerEl = document.getElementById('cadre-student-picker');
+      const name1 = document.getElementById('cadre-input-1').value.trim();
+      const name2 = document.getElementById('cadre-input-2').value.trim();
+      pickerEl.innerHTML = '';
+
+      appState.students.forEach(stu => {
+        if (!stu.name) return;
+        const isSelected = (stu.name === name1 || stu.name === name2);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2 py-1.5 rounded-lg text-xs font-medium border text-left truncate transition ${
+          isSelected
+            ? 'bg-amber-500 text-slate-950 border-amber-600 font-bold shadow-2xs'
+            : 'bg-white hover:bg-amber-50 text-slate-700 border-slate-200'
+        }`;
+        btn.textContent = stu.name;
+        btn.onclick = () => toggleCadreStudentPick(stu.name);
+        pickerEl.appendChild(btn);
+      });
+    }
+
+    function toggleCadreStudentPick(name) {
+      const in1 = document.getElementById('cadre-input-1');
+      const in2 = document.getElementById('cadre-input-2');
+      const v1 = in1.value.trim();
+      const v2 = in2.value.trim();
+
+      if (v1 === name) {
+        in1.value = v2;
+        in2.value = '';
+      } else if (v2 === name) {
+        in2.value = '';
+      } else if (!v1) {
+        in1.value = name;
+      } else if (!v2) {
+        in2.value = name;
+      } else {
+        in2.value = name;
+      }
+      renderCadreStudentPicker();
+    }
+
+    function clearCadreInputs() {
+      document.getElementById('cadre-input-1').value = '';
+      document.getElementById('cadre-input-2').value = '';
+      renderCadreStudentPicker();
+    }
+
+    function saveCadreFromModal() {
+      if (!editingCadreKey) return;
+      const n1 = document.getElementById('cadre-input-1').value.trim();
+      const n2 = document.getElementById('cadre-input-2').value.trim();
+      const list = [];
+      if (n1) list.push(n1);
+      if (n2) list.push(n2);
+
+      appState.cadres[editingCadreKey] = list;
+      saveState();
+      renderCadreAndStatsTable();
+      closeCadreModal();
+      showToast('✅ 已更新幹部名單！');
+    }
+
+    function openStatsEditor() {
+      document.getElementById('stats-input-male').value = appState.classStats.male;
+      document.getElementById('stats-input-female').value = appState.classStats.female;
+      document.getElementById('stats-input-total').value = appState.classStats.total;
+      document.getElementById('stats-auto-sum-check').checked = appState.classStats.autoSum !== false;
+      document.getElementById('stats-modal').classList.remove('hidden');
+    }
+
+    function closeStatsModal() {
+      document.getElementById('stats-modal').classList.add('hidden');
+    }
+
+    function onGenderInputChange() {
+      if (!document.getElementById('stats-auto-sum-check').checked) return;
+      const male = parseInt(document.getElementById('stats-input-male').value, 10) || 0;
+      const female = parseInt(document.getElementById('stats-input-female').value, 10) || 0;
+      document.getElementById('stats-input-total').value = male + female;
+    }
+
+    function calcStatsFromRoster() {
+      let male = 0;
+      let female = 0;
+      appState.students.forEach(s => {
+        if (s.gender === '女') female++;
+        else if (s.gender === '男') male++;
+      });
+      if (male + female === 0) {
+        showToast('⚠️ 目前名單未標註性別，請直接輸入數字或於名單加上「男/女」');
+        return;
+      }
+      document.getElementById('stats-input-male').value = male;
+      document.getElementById('stats-input-female').value = female;
+      document.getElementById('stats-input-total').value = male + female;
+      showToast(`已依名單計算：男 ${male} 人、女 ${female} 人`);
+    }
+
+    function saveStatsFromModal() {
+      const male = parseInt(document.getElementById('stats-input-male').value, 10) || 0;
+      const female = parseInt(document.getElementById('stats-input-female').value, 10) || 0;
+      const total = parseInt(document.getElementById('stats-input-total').value, 10) || 0;
+      const autoSum = document.getElementById('stats-auto-sum-check').checked;
+
+      appState.classStats = { male, female, total, autoSum };
+      saveState();
+      renderCadreAndStatsTable();
+      closeStatsModal();
+      showToast('✅ 已更新班級人數統計！');
+    }
+
+    function openTeacherEditor() {
+      document.getElementById('teacher-input-name').value = appState.teacherName || '';
+      document.getElementById('teacher-modal').classList.remove('hidden');
+    }
+
+    function closeTeacherModal() {
+      document.getElementById('teacher-modal').classList.add('hidden');
+    }
+
+    function saveTeacherFromModal() {
+      appState.teacherName = document.getElementById('teacher-input-name').value.trim();
+      saveState();
+      renderCadreAndStatsTable();
+      closeTeacherModal();
+      showToast('✅ 已更新導師姓名！');
+    }
+
+    /**
+     * ============================================================================
+     * 匯出 Word 檔 (.doc)、CSV 與複製純文字座位表
+     * ============================================================================
+     */
+    function exportWordDoc() {
+      closeAllDropdowns();
+      saveState();
+
+      const studentMap = new Map(appState.students.map(s => [s.uid, s]));
+
+      // 輔助函式：將名字轉為直書換行 (<br>) 格式，並支援單人或雙人並排小表格
+      const formatVerticalWordCell = (namesArr) => {
+        const valid = (namesArr || []).map(n => String(n || '').trim()).filter(Boolean).slice(0, 2);
+        if (valid.length === 0) return '&nbsp;';
+        if (valid.length === 1) {
+          return Array.from(valid[0]).map(ch => escapeHtml(ch)).join('<br>');
+        }
+        // 兩人並排直書使用無框線內嵌雙欄表格，確保在 Microsoft Word 中完美對齊
+        const col1 = Array.from(valid[0]).map(ch => escapeHtml(ch)).join('<br>');
+        const col2 = Array.from(valid[1]).map(ch => escapeHtml(ch)).join('<br>');
+        return `
+          <table style="border-collapse:collapse; margin:0 auto; width:100%; border:none;">
+            <tr>
+              <td style="border:none; text-align:center; vertical-align:top; padding:0 1pt; font-family:'標楷體','DFKai-SB',serif; font-size:11pt; font-weight:bold; line-height:1.15;">${col1}</td>
+              <td style="border:none; text-align:center; vertical-align:top; padding:0 1pt; font-family:'標楷體','DFKai-SB',serif; font-size:11pt; font-weight:bold; line-height:1.15;">${col2}</td>
+            </tr>
+          </table>
+        `;
+      };
+
+      // 組合 9 排 × 8 欄座位表格 HTML (每排包含：座標列 + 學號格 + 姓名格)
+      let seatsRowsHtml = '';
+      for (let r = 9; r >= 1; r--) {
+        // 1. 座位座標編號列 (1-9 ~ 8-9)
+        let coordCells = '';
+        for (let c = 1; c <= 8; c++) {
+          coordCells += `<td style="border:none; text-align:center; font-size:9.5pt; font-weight:bold; padding:2pt 0 1pt 0;">${c}-${r}</td>`;
+        }
+        seatsRowsHtml += `<tr>${coordCells}</tr>`;
+
+        // 2. 座位方框列 (內部用巢狀粗黑框表格呈現上下兩格)
+        let boxCells = '';
+        for (let c = 1; c <= 8; c++) {
+          const key = `${c}-${r}`;
+          const seat = appState.seats[key];
+          const stu = (seat && seat.enabled && seat.studentUid) ? studentMap.get(seat.studentUid) : null;
+          const idText = stu ? escapeHtml(stu.id || '&nbsp;') : '&nbsp;';
+          const nameText = stu ? escapeHtml(stu.name || '&nbsp;') : '&nbsp;';
+
+          boxCells += `
+            <td style="border:none; padding:0 3pt 3pt 3pt; width:12.5%;">
+              <table style="width:100%; border-collapse:collapse; border:1.5pt solid #000000;">
+                <tr>
+                  <td style="border:1.5pt solid #000000; border-bottom:1pt solid #000000; text-align:center; height:14pt; font-size:9pt; font-weight:bold; padding:1pt;">${idText}</td>
+                </tr>
+                <tr>
+                  <td style="border:1.5pt solid #000000; border-top:1pt solid #000000; text-align:center; height:18pt; font-size:11.5pt; font-weight:bold; padding:1pt;">${nameText}</td>
+                </tr>
+              </table>
+            </td>
+          `;
+        }
+        seatsRowsHtml += `<tr>${boxCells}</tr>`;
+      }
+
+      const wordHtml = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:w="urn:schemas-microsoft-com:office:word"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(appState.className || '班級')} - 高雄市中山工商學生座位表</title>
+          <!--[if gte mso 9]>
+          <xml>
+            <w:WordDocument>
+              <w:View>Print</w:View>
+              <w:Zoom>100</w:Zoom>
+              <w:DoNotOptimizeForBrowser/>
+            </w:WordDocument>
+          </xml>
+          <![endif]-->
+          <style>
+            @page Section1 {
+              size: 595.3pt 841.9pt; /* A4 直向 */
+              margin: 18pt 20pt 18pt 20pt;
+              mso-header-margin: 15pt;
+              mso-footer-margin: 15pt;
+            }
+            div.Section1 { page: Section1; }
+            body, table, td, th {
+              font-family: "標楷體", "DFKai-SB", "BiauKai", serif;
+              color: #000000;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="Section1">
+            <!-- 外框主容器 -->
+            <table style="width:100%; border-collapse:collapse; border:2pt solid #000000;">
+              <!-- 頂部標題列 -->
+              <tr>
+                <td colspan="5" style="border-bottom:2pt solid #000000; padding:4pt 8pt; font-size:15pt; font-weight:bold; text-align:left;">
+                  ${escapeHtml(appState.schoolTitle)}
+                </td>
+                <td colspan="1" style="border-bottom:2pt solid #000000; padding:4pt 2pt; font-size:13pt; font-weight:bold; text-align:center;">
+                  班級：
+                </td>
+                <td colspan="2" style="border-bottom:2pt solid #000000; padding:4pt 4pt; font-size:15pt; font-weight:bold; text-align:center; letter-spacing:2pt;">
+                  ${escapeHtml(appState.className)}
+                </td>
+              </tr>
+
+              <!-- 8x9 座位網格 -->
+              ${seatsRowsHtml}
+
+              <!-- 講台列 -->
+              <tr>
+                <td colspan="3" style="border:none; padding-top:4pt;"></td>
+                <td colspan="2" style="border:none; padding:4pt 3pt 6pt 3pt;">
+                  <table style="width:100%; border-collapse:collapse; border:2pt solid #000000;">
+                    <tr>
+                      <td style="border:2pt solid #000000; text-align:center; font-size:14pt; font-weight:bold; padding:3pt 0; letter-spacing:10pt;">
+                        講 台
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td colspan="3" style="border:none; padding-top:4pt;"></td>
+              </tr>
+
+              <!-- 下方 11 欄班級幹部與人數統計表格 -->
+              <tr>
+                <td colspan="8" style="border:none; padding:2pt 4pt 6pt 4pt;">
+                  <table style="width:100%; border-collapse:collapse; border:1.5pt solid #000000; table-layout:fixed; text-align:center;">
+                    <tr>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">輔導<br>股長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">衛生<br>股長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">康樂<br>股長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">學藝<br>股長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">風紀<br>股長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">副<br>班<br>長</th>
+                      <th rowspan="2" style="width:9.2%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.2;">班<br>長</th>
+                      <th colspan="3" style="width:25.8%; border:1.5pt solid #000000; padding:2pt 1pt; font-size:11pt; font-weight:bold; letter-spacing:3pt;">人數</th>
+                      <th rowspan="2" style="width:9.8%; border:1.5pt solid #000000; padding:3pt 1pt; font-size:11pt; font-weight:bold;">導師</th>
+                    </tr>
+                    <tr>
+                      <th style="width:8.6%; border:1.5pt solid #000000; padding:2pt 1pt; font-size:10.5pt; font-weight:bold;">合計</th>
+                      <th style="width:8.6%; border:1.5pt solid #000000; padding:2pt 1pt; font-size:10.5pt; font-weight:bold;">男生</th>
+                      <th style="width:8.6%; border:1.5pt solid #000000; padding:2pt 1pt; font-size:10.5pt; font-weight:bold;">女生</th>
+                    </tr>
+                    <tr style="height:66pt;">
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.counseling)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.hygiene)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.recreation)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.academic)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.discipline)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.viceLeader)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell(appState.cadres.leader)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:4pt 1pt; font-size:12pt; font-weight:bold;">${escapeHtml(appState.classStats.total)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:4pt 1pt; font-size:12pt; font-weight:bold;">${escapeHtml(appState.classStats.male)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:4pt 1pt; font-size:12pt; font-weight:bold;">${escapeHtml(appState.classStats.female)}</td>
+                      <td style="border:1.5pt solid #000000; vertical-align:top; padding:3pt 1pt; font-size:11pt; font-weight:bold; line-height:1.15;">${formatVerticalWordCell([appState.teacherName])}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </div>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\uFEFF', wordHtml], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${appState.className || '班級'}_中山工商學生座位表.doc`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('📝 已匯出 Word 檔 (.doc)！可用 Microsoft Word 直接開啟編輯');
+    }
+
+    function exportCSV() {
+      closeAllDropdowns();
+      const studentMap = new Map(appState.students.map(s => [s.uid, s]));
+      const rows = [];
+
+      rows.push([appState.schoolTitle, '', '', '', '', '班級：', appState.className, '']);
+      rows.push([]);
+
+      for (let r = 9; r >= 1; r--) {
+        const coordRow = [];
+        const idRow = [];
+        const nameRow = [];
+
+        for (let c = 1; c <= 8; c++) {
+          const key = `${c}-${r}`;
+          const seat = appState.seats[key];
+          const stu = (seat && seat.enabled && seat.studentUid) ? studentMap.get(seat.studentUid) : null;
+          coordRow.push(key);
+          idRow.push(stu ? stu.id : '');
+          nameRow.push(stu ? stu.name : '');
+        }
+
+        rows.push(coordRow);
+        rows.push(idRow);
+        rows.push(nameRow);
+        rows.push([]);
+      }
+
+      rows.push(['', '', '', '講', '台', '', '', '']);
+      rows.push([]);
+
+      rows.push(['輔導股長', '衛生股長', '康樂股長', '學藝股長', '風紀股長', '副班長', '班長', '合計', '男生', '女生', '導師']);
+      rows.push([
+        (appState.cadres.counseling || []).join('、'),
+        (appState.cadres.hygiene || []).join('、'),
+        (appState.cadres.recreation || []).join('、'),
+        (appState.cadres.academic || []).join('、'),
+        (appState.cadres.discipline || []).join('、'),
+        (appState.cadres.viceLeader || []).join('、'),
+        (appState.cadres.leader || []).join('、'),
+        appState.classStats.total,
+        appState.classStats.male,
+        appState.classStats.female,
+        appState.teacherName
+      ]);
+
+      const csvContent = '\uFEFF' + rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${appState.className || '班級'}_座位表.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('📊 已匯出 Excel (.csv) 檔案！');
+    }
+
+    /**
+     * ============================================================================
+     * 匯入已排好的座位表 (.doc / .csv / .json) 與完整 JSON 備份
+     * ============================================================================
+     */
+    function exportJSONBackup() {
+      closeAllDropdowns();
+      saveState();
+      const jsonStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${appState.className || '班級'}_座位表完整備份.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('💾 已匯出完整設定備份 (.json)！');
+    }
+
+    function triggerImportFile() {
+      closeAllDropdowns();
+      const inputEl = document.getElementById('import-file-input');
+      inputEl.value = '';
+      inputEl.click();
+    }
+
+    function handleImportFileSelected(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const content = e.target.result || '';
+        const fileName = file.name.toLowerCase();
+
+        try {
+          if (fileName.endsWith('.json')) {
+            importFromJSON(content);
+          } else if (fileName.endsWith('.csv')) {
+            importFromCSV(content);
+          } else if (fileName.endsWith('.doc') || fileName.endsWith('.html') || fileName.endsWith('.htm')) {
+            importFromWordHtml(content);
+          } else {
+            showToast('⚠️ 不支援的檔案格式，請選擇 .doc、.csv 或 .json 檔案');
+          }
+        } catch (err) {
+          console.error('匯入檔案失敗:', err);
+          showToast('⚠️ 匯入失敗，請確認檔案是由本系統匯出的格式');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function importFromJSON(content) {
+      const parsed = JSON.parse(content);
+      if (!parsed || !parsed.seats || !Array.isArray(parsed.students)) {
+        throw new Error('JSON 結構不符');
+      }
+      appState = {
+        ...appState,
+        ...parsed,
+        cadres: parsed.cadres || JSON.parse(JSON.stringify(DEFAULT_CADRES)),
+        classStats: parsed.classStats || { total: parsed.students.length, male: 0, female: 0, autoSum: true },
+        teacherName: parsed.teacherName || ''
+      };
+      selectedSeatKey = null;
+      saveState();
+      syncHeaderInputs();
+      applyVisualModeUI();
+      renderAll();
+      showToast(`✅ 已成功從 JSON 備份還原「${appState.className}」座位表！`);
+    }
+
+    function parseCSVRows(csvText) {
+      const cleanText = csvText.replace(/^\uFEFF/, '');
+      const rows = [];
+      let currentRow = [];
+      let currentCell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < cleanText.length; i++) {
+        const ch = cleanText[i];
+        const nextCh = cleanText[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && nextCh === '"') {
+            currentCell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            currentCell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentCell.trim());
+            currentCell = '';
+          } else if (ch === '\r' && nextCh === '\n') {
+            currentRow.push(currentCell.trim());
+            rows.push(currentRow);
+            currentRow = [];
+            currentCell = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            currentRow.push(currentCell.trim());
+            rows.push(currentRow);
+            currentRow = [];
+            currentCell = '';
+          } else {
+            currentCell += ch;
+          }
+        }
+      }
+      if (currentCell.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentCell.trim());
+        rows.push(currentRow);
+      }
+      return rows;
+    }
+
+    function importFromCSV(content) {
+      const rows = parseCSVRows(content);
+      if (rows.length < 10) throw new Error('CSV 內容過短');
+
+      const newSeats = {};
+      for (let r = 9; r >= 1; r--) {
+        for (let c = 1; c <= 8; c++) {
+          newSeats[`${c}-${r}`] = { enabled: false, locked: false, studentUid: null };
+        }
+      }
+
+      const existingByKey = new Map();
+      appState.students.forEach(s => {
+        existingByKey.set(`${s.id}_${s.name}`, s);
+        existingByKey.set(s.name, s);
+      });
+
+      const importedStudents = [];
+      const seenUids = new Set();
+
+      // 解析標題列 (第 1 列)
+      if (rows[0] && rows[0][0]) appState.schoolTitle = rows[0][0];
+      if (rows[0] && rows[0][6]) appState.className = rows[0][6];
+
+      // 掃描座標列 (符合 1-9 ~ 8-9 格式)
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (row && row.length >= 8 && /^[1-8]-[1-9]$/.test(row[0])) {
+          const idRow = rows[i + 1] || [];
+          const nameRow = rows[i + 2] || [];
+
+          for (let c = 0; c < 8; c++) {
+            const coord = row[c];
+            if (!/^[1-8]-[1-9]$/.test(coord)) continue;
+            const stuId = (idRow[c] || '').trim();
+            const stuName = (nameRow[c] || '').trim();
+
+            if (stuName) {
+              const matched = existingByKey.get(`${stuId}_${stuName}`) || existingByKey.get(stuName);
+              const uid = (matched && !seenUids.has(matched.uid))
+                ? matched.uid
+                : `stu_imp_${Date.now()}_${importedStudents.length}`;
+              seenUids.add(uid);
+              importedStudents.push({
+                uid,
+                id: stuId,
+                name: stuName,
+                gender: matched ? matched.gender : ''
+              });
+              newSeats[coord] = { enabled: true, locked: false, studentUid: uid };
+            }
+          }
+        }
+
+        // 解析下方幹部與人數列
+        if (row && row[0] === '輔導股長' && rows[i + 1]) {
+          const valRow = rows[i + 1];
+          const splitNames = (str) => String(str || '').split(/[、,，\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 2);
+          appState.cadres = {
+            counseling: splitNames(valRow[0]),
+            hygiene: splitNames(valRow[1]),
+            recreation: splitNames(valRow[2]),
+            academic: splitNames(valRow[3]),
+            discipline: splitNames(valRow[4]),
+            viceLeader: splitNames(valRow[5]),
+            leader: splitNames(valRow[6])
+          };
+          appState.classStats.total = parseInt(valRow[7], 10) || importedStudents.length;
+          appState.classStats.male = parseInt(valRow[8], 10) || 0;
+          appState.classStats.female = parseInt(valRow[9], 10) || 0;
+          appState.teacherName = (valRow[10] || '').trim();
+        }
+      }
+
+      if (importedStudents.length === 0) {
+        throw new Error('找不到有效的座位資料');
+      }
+
+      // 保留原本名單中未被排入座位的學生至右側暫存區
+      appState.students.forEach(oldStu => {
+        if (!seenUids.has(oldStu.uid) && !importedStudents.some(s => s.name === oldStu.name && s.id === oldStu.id)) {
+          seenUids.add(oldStu.uid);
+          importedStudents.push(oldStu);
+        }
+      });
+
+      appState.students = importedStudents;
+      appState.seats = newSeats;
+      selectedSeatKey = null;
+      saveState();
+      syncHeaderInputs();
+      renderAll();
+      showToast(`📊 已成功匯入 Excel 座位表（共載入 ${importedStudents.length} 位學生）！`);
+    }
+
+    function importFromWordHtml(content) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(content, 'text/html');
+
+      const newSeats = {};
+      for (let r = 9; r >= 1; r--) {
+        for (let c = 1; c <= 8; c++) {
+          newSeats[`${c}-${r}`] = { enabled: false, locked: false, studentUid: null };
+        }
+      }
+
+      const existingByKey = new Map();
+      appState.students.forEach(s => {
+        existingByKey.set(`${s.id}_${s.name}`, s);
+        existingByKey.set(s.name, s);
+      });
+
+      const importedStudents = [];
+      const seenUids = new Set();
+
+      // 1. 嘗試解析標題與班級
+      const allTds = Array.from(doc.querySelectorAll('td'));
+      allTds.forEach((td, idx) => {
+        const txt = td.textContent.replace(/\s+/g, ' ').trim();
+        if (txt.includes('學生座位表') && txt.length < 30) {
+          appState.schoolTitle = txt;
+        }
+        if (txt === '班級：' && allTds[idx + 1]) {
+          const cls = allTds[idx + 1].textContent.trim();
+          if (cls) appState.className = cls;
+        }
+      });
+
+      // 2. 解析座位座標列與緊接在後的座位方框列
+      const allTrs = Array.from(doc.querySelectorAll('tr'));
+      for (let i = 0; i < allTrs.length; i++) {
+        const directTds = Array.from(allTrs[i].children).filter(el => el.tagName === 'TD');
+        if (directTds.length === 8 && directTds.every(td => /^[1-8]-[1-9]$/.test(td.textContent.trim()))) {
+          const boxTr = allTrs[i + 1];
+          if (!boxTr) continue;
+          const boxTds = Array.from(boxTr.children).filter(el => el.tagName === 'TD');
+
+          directTds.forEach((coordTd, cIdx) => {
+            const coord = coordTd.textContent.trim();
+            const containerTd = boxTds[cIdx];
+            if (!containerTd) return;
+
+            const innerTds = Array.from(containerTd.querySelectorAll('td'));
+            if (innerTds.length >= 2) {
+              const stuId = innerTds[0].textContent.replace(/\u00A0/g, '').trim();
+              const stuName = innerTds[1].textContent.replace(/\u00A0/g, '').trim();
+
+              if (stuName) {
+                const matched = existingByKey.get(`${stuId}_${stuName}`) || existingByKey.get(stuName);
+                const uid = (matched && !seenUids.has(matched.uid))
+                  ? matched.uid
+                  : `stu_doc_${Date.now()}_${importedStudents.length}`;
+                seenUids.add(uid);
+                importedStudents.push({
+                  uid,
+                  id: stuId,
+                  name: stuName,
+                  gender: matched ? matched.gender : ''
+                });
+                newSeats[coord] = { enabled: true, locked: false, studentUid: uid };
+              }
+            }
+          });
+        }
+      }
+
+      // 3. 解析下方幹部與人數表格
+      const cadreTable = Array.from(doc.querySelectorAll('table')).find(tbl =>
+        tbl.textContent.includes('輔導') && tbl.textContent.includes('導師')
+      );
+      if (cadreTable) {
+        const trs = Array.from(cadreTable.querySelectorAll(':scope > tbody > tr, :scope > tr'));
+        const dataTr = trs[trs.length - 1];
+        if (dataTr) {
+          const cells = Array.from(dataTr.children).filter(el => el.tagName === 'TD');
+          const extractVerticalNames = (td) => {
+            if (!td) return [];
+            const subTds = td.querySelectorAll('td');
+            if (subTds.length >= 2) {
+              return Array.from(subTds)
+                .map(st => st.textContent.replace(/\s+/g, '').trim())
+                .filter(Boolean)
+                .slice(0, 2);
+            }
+            const single = td.textContent.replace(/\s+/g, '').trim();
+            return single ? [single] : [];
+          };
+
+          if (cells.length >= 11) {
+            appState.cadres = {
+              counseling: extractVerticalNames(cells[0]),
+              hygiene: extractVerticalNames(cells[1]),
+              recreation: extractVerticalNames(cells[2]),
+              academic: extractVerticalNames(cells[3]),
+              discipline: extractVerticalNames(cells[4]),
+              viceLeader: extractVerticalNames(cells[5]),
+              leader: extractVerticalNames(cells[6])
+            };
+            appState.classStats.total = parseInt(cells[7].textContent.trim(), 10) || importedStudents.length;
+            appState.classStats.male = parseInt(cells[8].textContent.trim(), 10) || 0;
+            appState.classStats.female = parseInt(cells[9].textContent.trim(), 10) || 0;
+            appState.teacherName = cells[10].textContent.replace(/\s+/g, '').trim();
+          }
+        }
+      }
+
+      if (importedStudents.length === 0) {
+        throw new Error('Word 檔中找不到可辨識的座位資料');
+      }
+
+      // 保留未排入座位的原名單學生
+      appState.students.forEach(oldStu => {
+        if (!seenUids.has(oldStu.uid) && !importedStudents.some(s => s.name === oldStu.name && s.id === oldStu.id)) {
+          seenUids.add(oldStu.uid);
+          importedStudents.push(oldStu);
+        }
+      });
+
+      appState.students = importedStudents;
+      appState.seats = newSeats;
+      selectedSeatKey = null;
+      saveState();
+      syncHeaderInputs();
+      renderAll();
+      showToast(`📝 已成功匯入 Word 座位表（共載入 ${importedStudents.length} 位學生）！`);
+    }
+
+    function copyTableText() {
+      closeAllDropdowns();
+      const studentMap = new Map(appState.students.map(s => [s.uid, s]));
+      const lines = [`【${appState.schoolTitle}】 班級：${appState.className}`, ''];
+
+      for (let r = 9; r >= 1; r--) {
+        const rowCells = [];
+        for (let c = 1; c <= 8; c++) {
+          const key = `${c}-${r}`;
+          const seat = appState.seats[key];
+          const stu = (seat && seat.enabled && seat.studentUid) ? studentMap.get(seat.studentUid) : null;
+          rowCells.push(stu ? `${key}(${stu.name})` : `${key}(空)`);
+        }
+        lines.push(rowCells.join('\t'));
+      }
+      lines.push('');
+      lines.push('【講台】');
+      lines.push(`班長：${(appState.cadres.leader || []).join('、')} ｜ 副班長：${(appState.cadres.viceLeader || []).join('、')} ｜ 導師：${appState.teacherName}`);
+      lines.push(`人數合計：${appState.classStats.total}（男 ${appState.classStats.male} / 女 ${appState.classStats.female}）`);
+
+      const text = lines.join('\n');
+      const tempTextarea = document.createElement('textarea');
+      tempTextarea.value = text;
+      document.body.appendChild(tempTextarea);
+      tempTextarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('📄 已複製純文字座位表至剪貼簿！');
+      } catch (e) {
+        showToast('複製失敗，請改用匯出 CSV');
+      }
+      document.body.removeChild(tempTextarea);
+    }
+
+    /**
+     * ============================================================================
+     * UI 輔助函式 (下拉選單、自訂確認視窗、Toast 通知)
+     * ============================================================================
+     */
+    function toggleArrangeMenu() {
+      const dd = document.getElementById('arrange-dropdown');
+      const toolsDd = document.getElementById('tools-dropdown');
+      toolsDd.classList.add('hidden');
+      dd.classList.toggle('hidden');
+    }
+
+    function toggleToolsMenu() {
+      const dd = document.getElementById('tools-dropdown');
+      const arrangeDd = document.getElementById('arrange-dropdown');
+      arrangeDd.classList.add('hidden');
+      dd.classList.toggle('hidden');
+    }
+
+    function closeAllDropdowns() {
+      document.getElementById('arrange-dropdown').classList.add('hidden');
+      document.getElementById('tools-dropdown').classList.add('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.relative')) {
+        closeAllDropdowns();
+      }
+    });
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast-box');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', initApp);
+
+    /**
+     * ============================================================================
+     * 強化列印相容性 (解決部分預覽 iframe 阻擋直接呼叫 window.print() 的問題)
+     * ============================================================================
+     */
+    function handlePrintAction() {
+      closeAllDropdowns();
+      saveState();
+
+      // 1. 先嘗試在當前視窗呼叫列印
+      try {
+        window.focus();
+        window.print();
+      } catch (e) {
+        console.warn('直接列印受限，改用獨立列印視窗:', e);
+      }
+
+      // 2. 若處於沙盒 iframe 環境導致 window.print() 無反應，自動開啟乾淨的獨立列印視窗
+      const isInIframe = (function () {
+        try {
+          return window.self !== window.top;
+        } catch (e) {
+          return true;
+        }
+      })();
+
+      if (isInIframe) {
+        openStandalonePrintWindow();
+      }
+    }
+
+    function openStandalonePrintWindow() {
+      const sheetEl = document.getElementById('seating-sheet');
+      if (!sheetEl) return;
+
+      // 複製座位表 DOM 並將標題與班級 input 轉為靜態純文字確保列印清晰
+      const clonedSheet = sheetEl.cloneNode(true);
+      const schoolInput = clonedSheet.querySelector('#school-title-input');
+      const classInput = clonedSheet.querySelector('#class-name-input');
+      if (schoolInput) {
+        const span = document.createElement('div');
+        span.className = 'w-full font-kai font-bold text-xl tracking-wider text-black px-1';
+        span.textContent = document.getElementById('school-title-input').value;
+        schoolInput.replaceWith(span);
+      }
+      if (classInput) {
+        const span = document.createElement('div');
+        span.className = 'w-full text-center font-kai font-bold text-xl tracking-widest text-black px-1';
+        span.textContent = document.getElementById('class-name-input').value;
+        classInput.replaceWith(span);
+      }
+
+      // 移除操作圖示
+      clonedSheet.querySelectorAll('.no-print, .seat-control-badge, .disabled-overlay-icon').forEach(el => el.remove());
+
+      const printWin = window.open('', '_blank', 'width=900,height=1150');
+      if (!printWin) {
+        showToast('⚠️ 瀏覽器阻擋了列印視窗，請允許彈出視窗或按 Ctrl+P (Mac 為 Cmd+P)');
+        return;
+      }
+
+      printWin.document.open();
+      printWin.document.write(`<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(appState.className || '班級')} - 高雄市中山工商學生座位表</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4 portrait; margin: 6mm; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: 'BiauKai', 'DFKai-SB', 'Kaiti TC', '標楷體', 'Noto Serif TC', serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .font-kai { font-family: 'BiauKai', 'DFKai-SB', 'Kaiti TC', '標楷體', 'Noto Serif TC', serif; }
+    .vertical-name-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      line-height: 1.18;
+      letter-spacing: 0.05em;
+    }
+    @media print {
+      body { background: #ffffff !important; padding: 0 !important; }
+      .print-toolbar { display: none !important; }
+      #seating-sheet { box-shadow: none !important; width: 100% !important; max-width: 100% !important; }
+      #grid-container { padding: 6px 8px !important; }
+      #seats-grid { gap: 4px 8px !important; }
+      .seat-top-slot { height: 17px !important; font-size: 10px !important; }
+      .seat-bottom-slot { height: 21px !important; font-size: 13px !important; }
+      #podium-row { margin-top: 6px !important; }
+      #cadre-table-wrapper { margin-top: 6px !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar mb-3 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg font-sans text-sm">
+    <span>已為您開啟獨立列印預覽視窗</span>
+    <button onclick="window.print()" class="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg cursor-pointer">
+      🖨️ 立即列印 / 另存 PDF
+    </button>
+  </div>
+  ${clonedSheet.outerHTML}
+  <script>
+    window.onload = function() {
+      setTimeout(function() {
+        window.focus();
+        window.print();
+      }, 600);
+    };
+  <\/script>
+</body>
+</html>`);
+      printWin.document.close();
+    }
+  </script>
+</body>
+</html>
